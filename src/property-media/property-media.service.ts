@@ -1,9 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary } from 'cloudinary';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AttachPropertyImageDto } from './dto/attach-property-image.dto.js';
 import type { PropertyImageResponseDto } from './dto/property-image-response.dto.js';
 
 @Injectable()
@@ -13,73 +12,52 @@ export class PropertyMediaService {
     private readonly config: ConfigService,
   ) {}
 
-  async createUploadSignature(propertyId: bigint): Promise<{
-    cloudName: string;
-    apiKey: string;
-    timestamp: number;
-    folder: string;
-    publicId: string;
-    signature: string;
-  }> {
+  async upload(propertyId: bigint, file: Express.Multer.File): Promise<PropertyImageResponseDto> {
     await this.ensureProperty(propertyId);
-    const cloudName = this.config.getOrThrow<string>('CLOUDINARY_CLOUD_NAME');
-    const apiKey = this.config.getOrThrow<string>('CLOUDINARY_API_KEY');
-    const apiSecret = this.config.getOrThrow<string>('CLOUDINARY_API_SECRET');
-    const timestamp = Math.floor(Date.now() / 1000);
     const folder = `aqar/properties/${propertyId}`;
-    const publicId = `${folder}/${randomUUID()}`;
-    const paramsToSign = { folder, public_id: publicId, timestamp };
-
-    return {
-      cloudName,
-      apiKey,
-      timestamp,
-      folder,
-      publicId,
-      signature: cloudinary.utils.api_sign_request(paramsToSign, apiSecret),
-    };
-  }
-
-  async attach(
-    propertyId: bigint,
-    dto: AttachPropertyImageDto,
-  ): Promise<PropertyImageResponseDto> {
-    await this.ensureProperty(propertyId);
-    const cloudName = this.config.getOrThrow<string>('CLOUDINARY_CLOUD_NAME');
-    const expectedPrefix = `aqar/properties/${propertyId}/`;
-    const imageUrl = new URL(dto.imageUrl);
-    const expectedPathPrefix = `/${cloudName}/image/upload/`;
-    if (
-      !dto.publicId.startsWith(expectedPrefix) ||
-      imageUrl.hostname !== 'res.cloudinary.com' ||
-      !imageUrl.pathname.startsWith(expectedPathPrefix)
-    ) {
-      throw new NotFoundException('Image does not belong to this property upload');
-    }
-
-    const image = await this.prisma.$transaction(async (tx) => {
-      if (dto.isPrimary) {
-        await tx.propertyImage.updateMany({
-          where: { propertyId, isPrimary: true },
-          data: { isPrimary: false },
-        });
-      }
-      return tx.propertyImage.create({
-        data: {
-          propertyId,
-          imageUrl: dto.imageUrl,
-          publicId: dto.publicId,
-          isPrimary: dto.isPrimary ?? false,
-          position: dto.position ?? 0,
-          width: dto.width,
-          height: dto.height,
-          format: dto.format,
-          bytes: dto.bytes,
+    cloudinary.config({
+      cloud_name: this.config.getOrThrow<string>('CLOUDINARY_CLOUD_NAME'),
+      api_key: this.config.getOrThrow<string>('CLOUDINARY_API_KEY'),
+      api_secret: this.config.getOrThrow<string>('CLOUDINARY_API_SECRET'),
+      secure: true,
+    });
+    const uploaded = await new Promise<{
+      public_id: string;
+      secure_url: string;
+      width: number;
+      height: number;
+      format: string;
+      bytes: number;
+    }>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        { folder, public_id: randomUUID(), resource_type: 'image' },
+        (error, result) => {
+          if (error || !result) reject(error ?? new Error('Cloudinary upload failed'));
+          else resolve(result);
         },
-      });
+      );
+      uploadStream.end(file.buffer);
     });
 
-    return this.toResponse(image);
+    try {
+      const image = await this.prisma.propertyImage.create({
+        data: {
+          propertyId,
+          imageUrl: uploaded.secure_url,
+          publicId: uploaded.public_id,
+          width: uploaded.width,
+          height: uploaded.height,
+          format: uploaded.format,
+          bytes: uploaded.bytes,
+          position: 0,
+          isPrimary: false,
+        },
+      });
+      return this.toResponse(image);
+    } catch (error) {
+      await cloudinary.uploader.destroy(uploaded.public_id, { invalidate: true });
+      throw error;
+    }
   }
 
   async delete(propertyId: bigint, imageId: bigint): Promise<void> {
