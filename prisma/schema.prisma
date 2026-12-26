@@ -6,3 +6,89 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum ListingType {
+  rent
+  ownership
+  invest
+
+  @@map("listing_type")
+}
+
+enum PropertyType {
+  apartment
+  villa
+
+  @@map("property_type")
+}
+
+enum PropertyStatus {
+  available
+  reserved
+  sold
+  rented
+
+  @@map("property_status")
+}
+
+model ResidentArea {
+  id         BigInt     @id @default(autoincrement())
+  name       String     @unique @db.Text
+  properties Property[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("resident_areas")
+}
+
+model Property {
+  id        BigInt  @id @default(autoincrement())
+  address   String  @db.Text
+  latitude  Decimal @db.Decimal(10, 8)
+  longitude Decimal @db.Decimal(11, 8)
+
+  bedrooms  Int? @default(1)
+  floor     Int? @default(1)
+  bathrooms Int? @default(1)
+
+  price   Decimal @db.Decimal(12, 2)
+  areaSqm Decimal @map("area_sqm") @db.Decimal(10, 2)
+
+  listingType ListingType    @map("listing_type")
+  unitType    PropertyType   @map("unit_type")
+  status      PropertyStatus @default(available)
+
+  residentAreaId BigInt?       @map("resident_area_id")
+  residentArea   ResidentArea? @relation(fields: [residentAreaId], references: [id], onDelete: SetNull)
+
+  images PropertyImage[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([residentAreaId])
+  @@index([createdAt, id])
+  @@map("properties")
+}
+
+model PropertyImage {
+  id         BigInt  @id @default(autoincrement())
+  imageUrl   String  @map("image_url") @db.Text
+  publicId   String  @unique @map("public_id") @db.Text
+  isPrimary  Boolean @default(false) @map("is_primary")
+  position   Int     @default(0)
+  width      Int?
+  height     Int?
+  format     String?
+  bytes      Int?
+  propertyId BigInt  @map("property_id")
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([propertyId, isPrimary, position])
+  @@map("properties_images")
+}
