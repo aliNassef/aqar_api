@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createPaginatedData, getPaginationArgs } from '../common/pagination/pagination.util.js';
 import type { PaginatedData } from '../common/pagination/pagination.types.js';
-import type { PaginationQueryDto } from '../common/pagination/pagination-query.dto.js';
+import type { FindPropertiesQueryDto } from './dto/find-properties-query.dto.js';
 import { CreatePropertyDto } from './dto/create-property.dto.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
 import type { PropertyResponseDto } from './dto/property-response.dto.js';
@@ -45,17 +45,43 @@ export class PropertiesService {
   }
 
   async findAll(
-    query: PaginationQueryDto,
+    query: FindPropertiesQueryDto,
   ): Promise<PaginatedData<PropertyResponseDto>> {
-    const { page, limit } = query;
+    const { page, limit, search, unitType, listingType, residentAreaId, minPrice, maxPrice, bedrooms, sort } = query;
     const paginationArgs = getPaginationArgs(page, limit);
-    const where = { status: 'available' as const };
+    const where = {
+      status: 'available' as const,
+      ...(unitType ? { unitType } : {}),
+      ...(listingType ? { listingType } : {}),
+      ...(residentAreaId ? { residentAreaId: BigInt(residentAreaId) } : {}),
+      ...(bedrooms !== undefined ? { bedrooms: { gte: bedrooms } } : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? { price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) } }
+        : {}),
+      ...(search?.trim()
+        ? { OR: [
+            { address: { contains: search.trim(), mode: 'insensitive' as const } },
+            { description: { contains: search.trim(), mode: 'insensitive' as const } },
+            { residentArea: { is: { name: { contains: search.trim(), mode: 'insensitive' as const } } } },
+          ] }
+        : {}),
+    };
+
+    if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+      throw new BadRequestException('minPrice must be less than or equal to maxPrice');
+    }
+
+    const orderBy = sort === 'price_asc'
+      ? [{ price: 'asc' as const }, { id: 'desc' as const }]
+      : sort === 'price_desc'
+        ? [{ price: 'desc' as const }, { id: 'desc' as const }]
+        : [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
 
     const [properties, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
         ...paginationArgs,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy,
         include: {
           residentArea: { select: { id: true, name: true } },
           images: {

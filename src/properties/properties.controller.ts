@@ -15,7 +15,6 @@ import {
 import { ResponseStatus } from '../common/enums/response-status.enum.js';
 import type { ApiResponse } from '../common/interfaces/api-response.interface.js';
 import type { PaginatedData } from '../common/pagination/pagination.types.js';
-import { PaginationQueryDto } from '../common/pagination/pagination-query.dto.js';
 import { ParseBigIntPipe } from '../common/pipes/parse-bigint.pipe.js';
 import { PropertiesService } from './properties.service.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
@@ -23,6 +22,7 @@ import type { PropertyResponseDto } from './dto/property-response.dto.js';
 import { AdminJwtGuard } from '../auth/admin-jwt.guard.js';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CreatePropertyDto } from './dto/create-property.dto.js';
+import { FindPropertiesQueryDto } from './dto/find-properties-query.dto.js';
 
 @Controller('api/v1/properties')
 @ApiTags('Properties')
@@ -31,7 +31,7 @@ export class PropertiesController {
 
   @Get()
   async findAll(
-    @Query() query: PaginationQueryDto,
+    @Query() query: FindPropertiesQueryDto,
   ): Promise<ApiResponse<PaginatedData<PropertyResponseDto>>> {
     return {
       status: ResponseStatus.SUCCESS,
