@@ -19,6 +19,6 @@ import { AdminJwtGuard } from './admin-jwt.guard.js';
   ],
   controllers: [AdminAuthController],
   providers: [AdminAuthService, AdminJwtGuard],
-  exports: [AdminJwtGuard],
+  exports: [AdminJwtGuard, JwtModule],
 })
 export class AuthModule {}

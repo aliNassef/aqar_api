@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   UseGuards,
@@ -20,8 +21,11 @@ import { PropertiesService } from './properties.service.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
 import type { PropertyResponseDto } from './dto/property-response.dto.js';
 import { AdminJwtGuard } from '../auth/admin-jwt.guard.js';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { CreatePropertyDto } from './dto/create-property.dto.js';
 
 @Controller('api/v1/properties')
+@ApiTags('Properties')
 export class PropertiesController {
   constructor(private readonly propertiesService: PropertiesService) { }
 
@@ -47,7 +51,21 @@ export class PropertiesController {
     };
   }
 
+  @Post()
+  @ApiBearerAuth('admin-jwt')
+  @UseGuards(AdminJwtGuard)
+  async create(
+    @Body() dto: CreatePropertyDto,
+  ): Promise<ApiResponse<PropertyResponseDto>> {
+    return {
+      status: ResponseStatus.SUCCESS,
+      message: 'Property created',
+      data: await this.propertiesService.create(dto),
+    };
+  }
+
   @Patch(':id')
+  @ApiBearerAuth('admin-jwt')
   @UseGuards(AdminJwtGuard)
   async update(
     @Param('id', ParseBigIntPipe) id: bigint,
@@ -61,6 +79,7 @@ export class PropertiesController {
   }
   @HttpCode(HttpStatus.NO_CONTENT)
   @Delete(':id')
+  @ApiBearerAuth('admin-jwt')
   @UseGuards(AdminJwtGuard)
   async delete(@Param('id', ParseBigIntPipe) id: bigint): Promise<void> {
     await this.propertiesService.delete(id);
