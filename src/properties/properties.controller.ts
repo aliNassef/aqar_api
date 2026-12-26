@@ -1,4 +1,68 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ResponseStatus } from '../common/enums/response-status.enum.js';
+import type { ApiResponse } from '../common/interfaces/api-response.interface.js';
+import type { PaginatedData } from '../common/pagination/pagination.types.js';
+import { PaginationQueryDto } from '../common/pagination/pagination-query.dto.js';
+import { ParseBigIntPipe } from '../common/pipes/parse-bigint.pipe.js';
+import { PropertiesService } from './properties.service.js';
+import { UpdatePropertyDto } from './dto/update-property.dto.js';
+import type { PropertyResponseDto } from './dto/property-response.dto.js';
+import { AdminJwtGuard } from '../auth/admin-jwt.guard.js';
 
 @Controller('api/v1/properties')
-export class PropertiesController {}
+export class PropertiesController {
+  constructor(private readonly propertiesService: PropertiesService) { }
+
+  @Get()
+  async findAll(
+    @Query() query: PaginationQueryDto,
+  ): Promise<ApiResponse<PaginatedData<PropertyResponseDto>>> {
+    return {
+      status: ResponseStatus.SUCCESS,
+      message: 'Properties loaded',
+      data: await this.propertiesService.findAll(query),
+    };
+  }
+
+  @Get(':id')
+  async findById(
+    @Param('id', ParseBigIntPipe) id: bigint,
+  ): Promise<ApiResponse<PropertyResponseDto>> {
+    return {
+      status: ResponseStatus.SUCCESS,
+      message: 'Property loaded',
+      data: await this.propertiesService.findById(id),
+    };
+  }
+
+  @Patch(':id')
+  @UseGuards(AdminJwtGuard)
+  async update(
+    @Param('id', ParseBigIntPipe) id: bigint,
+    @Body() dto: UpdatePropertyDto,
+  ): Promise<ApiResponse<PropertyResponseDto>> {
+    return {
+      status: ResponseStatus.SUCCESS,
+      message: 'Property updated',
+      data: await this.propertiesService.update(id, dto),
+    };
+  }
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Delete(':id')
+  @UseGuards(AdminJwtGuard)
+  async delete(@Param('id', ParseBigIntPipe) id: bigint): Promise<void> {
+    await this.propertiesService.delete(id);
+  }
+}

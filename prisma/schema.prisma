@@ -45,6 +45,7 @@ model ResidentArea {
 model Property {
   id        BigInt  @id @default(autoincrement())
   address   String  @db.Text
+  description String? @db.Text
   latitude  Decimal @db.Decimal(10, 8)
   longitude Decimal @db.Decimal(11, 8)
 
